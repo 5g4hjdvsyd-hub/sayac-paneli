@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mobil Sayaç Paneli</title>
+
+<style>
+    body {
+        margin: 0;
+        background: #0f1724;
+        font-family: Arial, sans-serif;
+        color: white;
+        padding: 15px;
+    }
+    
+    h2 {
+        text-align: center;
+        margin-bottom: 20px;
+        font-size: 22px;
+    }
+
+    .counter {
+        background: #1a2332;
+        padding: 15px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        box-shadow: 0 0 8px rgba(0,0,0,0.3);
+    }
+
+    .name {
+        width: 100%;
+        background: #141c28;
+        border: none;
+        color: white;
+        padding: 8px;
+        border-radius: 6px;
+        font-size: 16px;
+        margin-bottom: 12px;
+    }
+
+    .value-display {
+        font-size: 28px;
+        text-align: center;
+        margin-bottom: 10px;
+        font-weight: bold;
+    }
+
+    .btn-box {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .btn {
+        width: 48%;
+        padding: 12px;
+        font-size: 20px;
+        font-weight: bold;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .plus { background: #10b981; color: #042014; }
+    .minus { background: #ef4444; color: #fff; }
+
+    .top-actions {
+        display:flex;
+        gap:8px;
+        margin-bottom:12px;
+    }
+    .top-actions button {
+        flex:1;
+        padding:10px;
+        border-radius:8px;
+        border:none;
+        font-weight:bold;
+        cursor:pointer;
+    }
+    .small {
+        font-size:12px;
+        color:#9ca3af;
+        text-align:center;
+        margin-bottom:8px;
+    }
+    .export-area {
+        width:100%;
+        height:120px;
+        margin-top:8px;
+        border-radius:8px;
+        padding:8px;
+        background:#0f1724;
+        border:1px solid #233040;
+        color:#dfeffd;
+        font-size:13px;
+    }
+</style>
+</head>
+
+<body>
+
+<h2>📱 Mobil Sayaç Paneli</h2>
+
+<div class="small">İsimlere dokunup değiştir, + veya - ile artır/azalt. Veriler tarayıcıda saklanır.</div>
+
+<div class="top-actions">
+  <button id="exportBtn">JSON Dışa Aktar</button>
+  <button id="resetBtn">Hepsini Sıfırla</button>
+</div>
+
+<div id="panel"></div>
+
+<div>
+  <div class="small">JSON Önizleme</div>
+  <textarea id="exportArea" class="export-area" readonly></textarea>
+</div>
+
+<script>
+    const panel = document.getElementById("panel");
+    const exportArea = document.getElementById("exportArea");
+    const exportBtn = document.getElementById("exportBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const STORAGE_KEY = "sayacMobilV1";
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+        counters: Array.from({ length: 10 }, (_, i) => ({
+            id: i + 1,
+            name: "Sayaç " + (i + 1),
+            value: 0,
+            last: null
+        }))
+    };
+
+    function save() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderExport();
+    }
+
+    function rename(id, newName) {
+        const c = state.counters.find(x => x.id === id);
+        if(!c) return;
+        c.name = newName;
+        c.last = Date.now();
+        save();
+    }
+
+    function change(id, diff) {
+        const c = state.counters.find(x => x.id === id);
+        if(!c) return;
+        c.value = (Number(c.value) || 0) + diff;
+        c.last = Date.now();
+        save();
+        render();
+    }
+
+    function setValue(id, val) {
+        const c = state.counters.find(x => x.id === id);
+        if(!c) return;
+        c.value = Number(val) || 0;
+        c.last = Date.now();
+        save();
+        render();
+    }
+
+    function resetAll() {
+        state.counters.forEach(c => { c.value = 0; c.last = Date.now(); });
+        save();
+        render();
+        toast("Tüm sayaçlar sıfırlandı");
+    }
+
+    function render() {
+        panel.innerHTML = "";
+        state.counters.forEach(c => {
+            const div = document.createElement("div");
+            div.className = "counter";
+
+            div.innerHTML = `
+                <input class="name" value="${escapeHtml(c.name)}" 
+                       oninput="rename(${c.id}, this.value)" />
+
+                <div class="value-display" id="val${c.id}">${c.value}</div>
+
+                <div class="btn-box">
+                    <button class="btn minus" onclick="change(${c.id}, -1)">-</button>
+                    <button class="btn plus" onclick="change(${c.id}, 1)">+</button>
+                </div>
+            `;
+
+            panel.appendChild(div);
+        });
+        renderExport();
+    }
+
+    function renderExport() {
+        exportArea.value = JSON.stringify(state, null, 2);
+    }
+
+    function toast(txt) {
+        // basit mobil toast
+        alert(txt);
+    }
+
+    exportBtn.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        // mobilde indirme bazen kısıtlıdır; kullanıcının kopyalaması için gösteriyoruz
+        renderExport();
+        toast("JSON oluşturuldu. Kopyalamak için kutuyu kullan.");
+    });
+
+    resetBtn.addEventListener("click", () => {
+        if(confirm("Tüm sayaçlar sıfırlansın mı?")) resetAll();
+    });
+
+    // helper
+    function escapeHtml(unsafe) {
+        return unsafe
+             .replace(/&/g, "&amp;")
+             .replace(/</g, "&lt;")
+             .replace(/>/g, "&gt;")
+             .replace(/"/g, "&quot;")
+             .replace(/'/g, "&#039;");
+    }
+
+    // expose functions to inline handlers
+    window.rename = rename;
+    window.change = change;
+    window.setValue = setValue;
+
+    render();
+</script>
+
+</body>
+</html>
